@@ -1,0 +1,115 @@
+<?php
+
+declare(strict_types=1);
+
+use Laravel\Ai\Responses\AgentResponse;
+use Laravel\Ai\Responses\Data\Meta;
+use Laravel\Ai\Responses\Data\TextUsage;
+use Laravel\Ai\Responses\Data\ToolResult;
+use Pest\Evals\Configuration;
+use Pest\Evals\Eval\Context;
+use Pest\Evals\Eval\Evaluation;
+use Pest\Evals\Exceptions\EvalExpectationException;
+use Pest\Evals\Plugin;
+
+function answerWithTools(string $text, ToolResult ...$results): AgentResponse
+{
+    return new AgentResponse('test', $text, new TextUsage, new Meta)
+        ->withToolCallsAndResults(collect(), collect($results));
+}
+
+beforeEach(function (): void {
+    Context::reset();
+    Configuration::flush();
+    Plugin::resetEvalMode();
+    $_SERVER['PEST_EVALS'] = '1';
+
+    $this->seen = [];
+
+    pest()->evals()->judgeUsing(function (Evaluation $evaluation): float {
+        $this->seen[] = $evaluation->state;
+
+        return 1.0;
+    });
+});
+
+afterEach(function (): void {
+    Configuration::flush();
+    Plugin::resetEvalMode();
+});
+
+it('shows the judge what the tools returned', function (): void {
+    expect(fn (string $input): AgentResponse => answerWithTools(
+        'You are owed 147.50.',
+        new ToolResult('1', 'get_expenses', ['state' => 'open'], ['owed' => 147.5, 'for' => 'Café']),
+        new ToolResult('2', 'get_today', [], 'Tuesday'),
+    ))
+        ->prompt('What am I owed?')
+        ->withToolResults()
+        ->toPassJudge('The amount is right.');
+
+    expect($this->seen)->toBe([[
+        'input' => 'What am I owed?',
+        'tool results' => "get_expenses({\"state\":\"open\"})\n{\"owed\":147.5,\"for\":\"Café\"}\n\nget_today({})\nTuesday",
+        'output' => 'You are owed 147.50.',
+    ]]);
+});
+
+it('does not show tool results unless asked', function (): void {
+    expect(fn (string $input): AgentResponse => answerWithTools('Hi', new ToolResult('1', 'secret', [], 'private')))
+        ->prompt('Hello')
+        ->toPassJudge('Is polite.');
+
+    expect($this->seen)->toBe([['input' => 'Hello', 'output' => 'Hi']]);
+});
+
+it('says so when no tool was used', function (): void {
+    expect(fn (string $input): AgentResponse => answerWithTools('Hi'))
+        ->prompt('Hello')
+        ->withToolResults()
+        ->toPassJudge('Is polite.');
+
+    expect($this->seen[0]['tool results'])->toBe('No tools were used.');
+});
+
+it('shows each sample its own tool results', function (bool $before): void {
+    $count = 0;
+
+    $expectation = expect(function (string $input) use (&$count): AgentResponse {
+        $count++;
+
+        return answerWithTools("answer {$count}", new ToolResult('1', 'count', [], "result {$count}"));
+    })->prompt('Count');
+
+    $before
+        ? $expectation->withToolResults()->repeat(3)->toPassJudge('Counts.')
+        : $expectation->repeat(3)->withToolResults()->toPassJudge('Counts.');
+
+    expect(array_column($this->seen, 'tool results', 'output'))->toBe([
+        'answer 1' => "count({})\nresult 1",
+        'answer 2' => "count({})\nresult 2",
+        'answer 3' => "count({})\nresult 3",
+    ]);
+})->with(['before repeat' => true, 'after repeat' => false]);
+
+it('never cuts the tool results', function (): void {
+    $long = str_repeat('x', 500_000);
+
+    expect(fn (string $input): AgentResponse => answerWithTools('Hi', new ToolResult('1', 'read', [], $long)))
+        ->prompt('Hello')
+        ->withToolResults()
+        ->toPassJudge('Is polite.');
+
+    expect($this->seen[0]['tool results'])->toEndWith($long);
+});
+
+it('fails when the closure returns only text', function (): void {
+    expect(fn (string $input): string => 'Hi')
+        ->prompt('Hello')
+        ->withToolResults()
+        ->toPassJudge('Is polite.');
+})->throws(EvalExpectationException::class, '[Task] returned only text');
+
+it('requires a prompt', function (): void {
+    expect('Hi')->withToolResults();
+})->throws(EvalExpectationException::class, '[withToolResults()] requires [prompt()]');

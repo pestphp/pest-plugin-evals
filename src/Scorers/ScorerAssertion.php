@@ -25,12 +25,12 @@ final class ScorerAssertion
     /**
      * @param  Scorer|non-empty-array<int, Scorer>  $scorer  One scorer for every output, or one per output.
      * @param  array<int, string>  $outputs
+     * @param  array<int, string>|string|null  $expected  One reference for every output, or one per output.
+     * @param  bool  $average  Hold the mean score to the threshold instead of every sample.
      */
-    public function assert(Scorer|array $scorer, array $outputs, float $threshold, ?Context $context = null, ?string $expected = null): void
+    public function assert(Scorer|array $scorer, array $outputs, float $threshold, ?Context $context = null, array|string|null $expected = null, bool $average = false): void
     {
-        if ($threshold < 0.0 || $threshold > 1.0) {
-            throw new InvalidArgumentException("The threshold must be between 0.0 and 1.0, [{$threshold}] given.");
-        }
+        $this->ensureValidThreshold($threshold);
 
         if (! $this->shouldScore(is_array($scorer) ? $scorer[0] : $scorer)) {
             expect($outputs)->each->toBeString();
@@ -40,9 +40,11 @@ final class ScorerAssertion
 
         $input = $context instanceof Context ? $context->prompt : '';
         $samples = count($outputs);
+        $scores = [];
 
         foreach (array_values($outputs) as $index => $sampleOutput) {
-            $result = (is_array($scorer) ? $scorer[$index] : $scorer)->score($input, $sampleOutput, $expected);
+            $reference = is_array($expected) ? ($expected[$index] ?? null) : $expected;
+            $result = (is_array($scorer) ? $scorer[$index] : $scorer)->score($input, $sampleOutput, $reference);
 
             $scorerName = class_basename($result->scorer);
             $event = new Scored(
@@ -50,7 +52,7 @@ final class ScorerAssertion
                 threshold: $threshold,
                 input: $input,
                 output: $sampleOutput,
-                expected: $expected,
+                expected: $reference,
                 sample: $index + 1,
                 samples: $samples,
             );
@@ -71,12 +73,34 @@ final class ScorerAssertion
                 );
             }
 
+            if ($average) {
+                $scores[] = $result->score;
+
+                continue;
+            }
+
             $prefix = $samples > 1 ? 'Sample #'.($index + 1).': ' : '';
 
             expect($result->score)->toBeGreaterThanOrEqual(
                 $threshold,
                 "{$prefix}{$scorerName} scored {$result->score} (threshold: {$threshold}). {$result->reasoning}",
             );
+        }
+
+        if ($scores !== []) {
+            $mean = array_sum($scores) / $samples;
+
+            expect($mean)->toBeGreaterThanOrEqual(
+                $threshold,
+                class_basename($result->scorer)." scored {$mean} on average over {$samples} samples (threshold: {$threshold}). Last sample: {$result->reasoning}",
+            );
+        }
+    }
+
+    public function ensureValidThreshold(float $threshold): void
+    {
+        if ($threshold < 0.0 || $threshold > 1.0) {
+            throw new InvalidArgumentException("The threshold must be between 0.0 and 1.0, [{$threshold}] given.");
         }
     }
 

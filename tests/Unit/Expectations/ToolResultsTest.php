@@ -139,6 +139,55 @@ it('never cuts the tool results', function (): void {
     expect($this->seen[0]['tool results'])->toEndWith($long);
 });
 
+it('compares each answer with its own tool results, in both orders', function (): void {
+    expect(fn (string $input): AgentResponse => answerWithTools('new', new ToolResult('1', 'read', [], 'new data')))
+        ->prompt('question')
+        ->withToolResults()
+        ->toBeAsGoodAs(fn (string $input): AgentResponse => answerWithTools('old', new ToolResult('1', 'read', [], 'old data')), 'Is right.');
+
+    expect($this->seen)->toBe([
+        [
+            'input' => 'question',
+            'tool results for answer A' => "read({})\nnew data",
+            'answer A' => 'new',
+            'tool results for answer B' => "read({})\nold data",
+            'answer B' => 'old',
+        ],
+        [
+            'input' => 'question',
+            'tool results for answer A' => "read({})\nold data",
+            'answer A' => 'old',
+            'tool results for answer B' => "read({})\nnew data",
+            'answer B' => 'new',
+        ],
+    ]);
+});
+
+it('refuses a baseline without tool results', function (): void {
+    expect(fn (string $input): AgentResponse => answerWithTools('new'))
+        ->prompt('question')
+        ->withToolResults()
+        ->toBeAsGoodAs(fn (string $input): string => 'a saved answer', 'Is right.');
+})->throws(EvalExpectationException::class, '[Baseline] returned only text');
+
+it('does not call the baseline when the answer has no tool results', function (): void {
+    $calls = 0;
+
+    $compare = function () use (&$calls): void {
+        expect(fn (string $input): string => 'new')
+            ->prompt('question')
+            ->withToolResults()
+            ->toBeAsGoodAs(function (string $input) use (&$calls): AgentResponse {
+                $calls++;
+
+                return answerWithTools('old');
+            }, 'Is right.');
+    };
+
+    expect($compare)->toThrow(EvalExpectationException::class, '[Task] returned only text')
+        ->and($calls)->toBe(0);
+});
+
 it('fails when the closure returns only text', function (): void {
     expect(fn (string $input): string => 'Hi')
         ->prompt('Hello')

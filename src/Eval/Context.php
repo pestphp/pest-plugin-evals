@@ -21,6 +21,8 @@ use WeakMap;
  */
 final class Context
 {
+    public private(set) bool $showsToolResults = false;
+
     /**
      * @var WeakMap<object, self>|null
      */
@@ -35,8 +37,6 @@ final class Context
      * @var array<int, Collection<int, ToolResult>|null>
      */
     private array $toolResults = [];
-
-    private bool $showsToolResults = false;
 
     /**
      * @param  string|Closure(string): (string|Stringable)|Agent  $agent

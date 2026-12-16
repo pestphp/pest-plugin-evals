@@ -32,6 +32,11 @@ final class EvalExpectationException extends RuntimeException
         return new self("[withToolResults()] cannot show the judge the call to [{$toolName}]: {$previous->getMessage()}.", previous: $previous);
     }
 
+    public static function missingPromptToCompare(): self
+    {
+        return new self('[toBeAsGoodAs()] requires [prompt()] to be called first.');
+    }
+
     public static function invalidRepeatCount(int $count): self
     {
         return new self("[repeat()] requires at least 1 sample, [{$count}] given.");

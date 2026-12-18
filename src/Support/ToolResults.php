@@ -20,7 +20,8 @@ final class ToolResults
 
         foreach ($results as $result) {
             $value = is_string($result->result) ? $result->result : self::encode($result->result);
-            $described[] = $result->name.'('.self::encode((object) $result->arguments).")\n{$value}";
+            $status = ($result->failed ? ' [failed]' : '').($result->denied ? ' [denied]' : '');
+            $described[] = $result->name.'('.self::encode((object) $result->arguments)."){$status}\n{$value}";
         }
 
         return $described === [] ? 'No tools were used.' : implode("\n\n", $described);

@@ -55,6 +55,22 @@ it('shows the judge what the tools returned', function (): void {
     ]]);
 });
 
+it('shows the judge which tool calls failed or were denied', function (): void {
+    expect(fn (string $input): AgentResponse => answerWithTools(
+        'You are owed 147.50.',
+        new ToolResult('1', 'get_expenses', [], 'Connection refused', failed: true),
+        new ToolResult('2', 'delete_expense', ['id' => 7], 'Not allowed', denied: true),
+        new ToolResult('3', 'get_today', [], 'Tuesday'),
+    ))
+        ->prompt('What am I owed?')
+        ->withToolResults()
+        ->toPassJudge('The amount is right.');
+
+    expect($this->seen[0]['tool results'])->toBe(
+        "get_expenses({}) [failed]\nConnection refused\n\ndelete_expense({\"id\":7}) [denied]\nNot allowed\n\nget_today({})\nTuesday",
+    );
+});
+
 it('does not show tool results unless asked', function (): void {
     expect(fn (string $input): AgentResponse => answerWithTools('Hi', new ToolResult('1', 'secret', [], 'private')))
         ->prompt('Hello')

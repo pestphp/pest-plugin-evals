@@ -79,6 +79,26 @@ it('does not show tool results unless asked', function (): void {
     expect($this->seen)->toBe([['input' => 'Hello', 'output' => 'Hi']]);
 });
 
+it('does not read tool results unless asked', function (bool $repeat): void {
+    $resource = fopen('php://memory', 'r');
+
+    $expectation = expect(fn (string $input): AgentResponse => answerWithTools('Hi', new ToolResult('1', 'open', ['handle' => $resource], $resource)))
+        ->prompt('Hello');
+
+    ($repeat ? $expectation->repeat(2) : $expectation)->toPassJudge('Is polite.');
+
+    expect($this->seen)->toHaveCount($repeat ? 2 : 1);
+})->with(['one sample' => false, 'repeat' => true]);
+
+it('names the tool whose result the judge cannot read', function (): void {
+    $resource = fopen('php://memory', 'r');
+
+    expect(fn (string $input): AgentResponse => answerWithTools('Hi', new ToolResult('1', 'open', [], $resource)))
+        ->prompt('Hello')
+        ->withToolResults()
+        ->toPassJudge('Is polite.');
+})->throws(EvalExpectationException::class, '[withToolResults()] cannot show the judge the call to [open]: Type is not supported.');
+
 it('says so when no tool was used', function (): void {
     expect(fn (string $input): AgentResponse => answerWithTools('Hi'))
         ->prompt('Hello')

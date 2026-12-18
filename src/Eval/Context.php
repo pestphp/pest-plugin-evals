@@ -6,7 +6,9 @@ namespace Pest\Evals\Eval;
 
 use Closure;
 use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Responses\Data\ToolResult;
 use Laravel\Ai\Responses\TextResponse;
 use Pest\Evals\Exceptions\EvalExpectationException;
 use Pest\Evals\Support\ToolResults;
@@ -30,7 +32,7 @@ final class Context
     private ?Closure $resolvedTask = null;
 
     /**
-     * @var array<int, string|null>
+     * @var array<int, Collection<int, ToolResult>|null>
      */
     private array $toolResults = [];
 
@@ -98,7 +100,7 @@ final class Context
         for ($i = 0; $i < $count; $i++) {
             $response = $task($this->prompt);
 
-            $this->toolResults[] = $response instanceof TextResponse ? ToolResults::describe($response->toolResults) : null;
+            $this->toolResults[] = $response instanceof TextResponse ? $response->toolResults : null;
             $outputs[] = $response instanceof Stringable ? (string) $response : $response;
         }
 
@@ -120,7 +122,7 @@ final class Context
         }
 
         return array_map(
-            fn (?string $results): string => $results ?? throw EvalExpectationException::missingToolResults($this->agentName),
+            fn (?Collection $results): string => $results instanceof Collection ? ToolResults::describe($results) : throw EvalExpectationException::missingToolResults($this->agentName),
             $this->toolResults,
         );
     }

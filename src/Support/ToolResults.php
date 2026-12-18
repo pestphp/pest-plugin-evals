@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Pest\Evals\Support;
 
+use JsonException;
 use Laravel\Ai\Responses\Data\ToolResult;
+use Pest\Evals\Exceptions\EvalExpectationException;
 
 /**
  * @internal
@@ -19,9 +21,15 @@ final class ToolResults
         $described = [];
 
         foreach ($results as $result) {
-            $value = is_string($result->result) ? $result->result : self::encode($result->result);
+            try {
+                $value = is_string($result->result) ? $result->result : self::encode($result->result);
+                $arguments = self::encode((object) $result->arguments);
+            } catch (JsonException $exception) {
+                throw EvalExpectationException::unreadableToolResult($result->name, $exception);
+            }
+
             $status = ($result->failed ? ' [failed]' : '').($result->denied ? ' [denied]' : '');
-            $described[] = $result->name.'('.self::encode((object) $result->arguments)."){$status}\n{$value}";
+            $described[] = "{$result->name}({$arguments}){$status}\n{$value}";
         }
 
         return $described === [] ? 'No tools were used.' : implode("\n\n", $described);

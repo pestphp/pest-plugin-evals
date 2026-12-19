@@ -92,6 +92,23 @@ final class EvalExpectations
     }
 
     /**
+     * @param  Expectation<string|Samples>  $expectation
+     * @return Expectation<string|Samples>
+     */
+    public function withToolResults(Expectation $expectation): Expectation
+    {
+        $context = Context::for($expectation);
+
+        if (! $context instanceof Context) {
+            throw EvalExpectationException::missingPromptForToolResults();
+        }
+
+        $context->showToolResults();
+
+        return $expectation;
+    }
+
+    /**
      * @param  MatcherExpectation<Samples>  $expectation
      */
     public function toContain(MatcherExpectation $expectation, string ...$needles): void
@@ -222,7 +239,14 @@ final class EvalExpectations
      */
     public function toPassJudge(Expectation $expectation, string $criteria, float $threshold = Scorer::DEFAULT_THRESHOLD): Expectation
     {
-        $this->scorerAssertion->assert(new LlmJudge(criteria: $criteria), $this->outputs($expectation), $threshold, Context::for($expectation));
+        $context = Context::for($expectation);
+
+        $scorers = array_map(
+            fn (string $toolResults): LlmJudge => new LlmJudge($criteria, $toolResults),
+            $context?->shownToolResults() ?? [],
+        );
+
+        $this->scorerAssertion->assert($scorers === [] ? new LlmJudge($criteria) : $scorers, $this->outputs($expectation), $threshold, $context);
 
         return $expectation;
     }

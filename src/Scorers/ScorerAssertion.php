@@ -23,15 +23,16 @@ final class ScorerAssertion
     ) {}
 
     /**
+     * @param  Scorer|non-empty-array<int, Scorer>  $scorer  One scorer for every output, or one per output.
      * @param  array<int, string>  $outputs
      */
-    public function assert(Scorer $scorer, array $outputs, float $threshold, ?Context $context = null, ?string $expected = null): void
+    public function assert(Scorer|array $scorer, array $outputs, float $threshold, ?Context $context = null, ?string $expected = null): void
     {
         if ($threshold < 0.0 || $threshold > 1.0) {
             throw new InvalidArgumentException("The threshold must be between 0.0 and 1.0, [{$threshold}] given.");
         }
 
-        if (! $this->shouldScore($scorer)) {
+        if (! $this->shouldScore(is_array($scorer) ? $scorer[0] : $scorer)) {
             expect($outputs)->each->toBeString();
 
             return;
@@ -41,7 +42,7 @@ final class ScorerAssertion
         $samples = count($outputs);
 
         foreach (array_values($outputs) as $index => $sampleOutput) {
-            $result = $scorer->score($input, $sampleOutput, $expected);
+            $result = (is_array($scorer) ? $scorer[$index] : $scorer)->score($input, $sampleOutput, $expected);
 
             $scorerName = class_basename($result->scorer);
             $event = new Scored(

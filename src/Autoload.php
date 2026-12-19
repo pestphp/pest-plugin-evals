@@ -29,6 +29,11 @@ expect()->extend('repeat', function (int $count) use ($evals): Expectation {
     return $evals->repeat($this, $count);
 });
 
+expect()->extend('withToolResults', function () use ($evals): Expectation {
+    /** @var Expectation<string|Samples> $this */
+    return $evals->withToolResults($this);
+});
+
 expect()->intercept('toContain', Samples::class, function (string ...$needles) use ($evals): void {
     /** @var MatcherExpectation<Samples> $expectation */
     $expectation = $this; // @phpstan-ignore variable.undefined

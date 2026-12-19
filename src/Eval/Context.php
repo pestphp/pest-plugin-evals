@@ -6,9 +6,14 @@ namespace Pest\Evals\Eval;
 
 use Closure;
 use Illuminate\Container\Container;
+use Illuminate\Support\Collection;
 use Laravel\Ai\Contracts\Agent;
+use Laravel\Ai\Responses\Data\ToolResult;
+use Laravel\Ai\Responses\TextResponse;
 use Pest\Evals\Exceptions\EvalExpectationException;
+use Pest\Evals\Support\ToolResults;
 use Pest\Expectation;
+use Stringable;
 use WeakMap;
 
 /**
@@ -22,12 +27,19 @@ final class Context
     private static ?WeakMap $contexts = null;
 
     /**
-     * @var (Closure(string): string)|null
+     * @var (Closure(string): (string|Stringable))|null
      */
     private ?Closure $resolvedTask = null;
 
     /**
-     * @param  string|Closure(string): string|Agent  $agent
+     * @var array<int, Collection<int, ToolResult>|null>
+     */
+    private array $toolResults = [];
+
+    private bool $showsToolResults = false;
+
+    /**
+     * @param  string|Closure(string): (string|Stringable)|Agent  $agent
      * @param  array<int, mixed>  $attachments
      */
     public function __construct(
@@ -70,7 +82,7 @@ final class Context
     {
         $this->resolvedTask = $this->resolveTask($this->agent);
 
-        return [($this->resolvedTask)($this->prompt)];
+        return $this->resolveAdditionalOutputs(1);
     }
 
     /**
@@ -86,14 +98,37 @@ final class Context
         $outputs = [];
 
         for ($i = 0; $i < $count; $i++) {
-            $outputs[] = $task($this->prompt);
+            $response = $task($this->prompt);
+
+            $this->toolResults[] = $response instanceof TextResponse ? $response->toolResults : null;
+            $outputs[] = $response instanceof Stringable ? (string) $response : $response;
         }
 
         return $outputs;
     }
 
+    public function showToolResults(): void
+    {
+        $this->showsToolResults = true;
+    }
+
     /**
-     * @return Closure(string): string
+     * @return array<int, string>
+     */
+    public function shownToolResults(): array
+    {
+        if (! $this->showsToolResults) {
+            return [];
+        }
+
+        return array_map(
+            fn (?Collection $results): string => $results instanceof Collection ? ToolResults::describe($results) : throw EvalExpectationException::missingToolResults($this->agentName),
+            $this->toolResults,
+        );
+    }
+
+    /**
+     * @return Closure(string): (string|Stringable)
      */
     private function resolveTask(string|Closure|Agent $agent): Closure
     {
@@ -104,18 +139,18 @@ final class Context
         if ($agent instanceof Agent) {
             $attachments = $this->attachments;
 
-            return fn (string $input): string => (string) $agent->prompt($input, $attachments);
+            return fn (string $input): Stringable => $agent->prompt($input, $attachments);
         }
 
         $attachments = $this->attachments;
 
-        return function (string $input) use ($agent, $attachments): string {
+        return function (string $input) use ($agent, $attachments): string|Stringable {
             $instance = match (true) {
                 class_exists(Container::class) => Container::getInstance()->make($agent),
                 default => new $agent(),
             };
 
-            return (string) $instance->prompt($input, $attachments); // @phpstan-ignore method.nonObject, cast.string
+            return $instance->prompt($input, $attachments); // @phpstan-ignore method.nonObject, return.type
         };
     }
 }

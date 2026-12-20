@@ -266,6 +266,10 @@ final class EvalExpectations
             throw EvalExpectationException::missingPromptToCompare();
         }
 
+        if (is_string($baseline) && ! class_exists($baseline) && ! interface_exists($baseline)) {
+            throw EvalExpectationException::invalidBaseline($baseline);
+        }
+
         $this->scorerAssertion->ensureValidThreshold($threshold);
         $outputs = $this->outputs($expectation);
         $toolResults = $context->shownToolResults();

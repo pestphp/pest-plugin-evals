@@ -24,9 +24,16 @@ it('asks the same question twice with the answers swapped', function (): void {
     expect($evaluations)->toHaveCount(2)
         ->and($evaluations[0]->state)->toBe(['input' => 'capital of France?', 'answer A' => 'Paris', 'answer B' => 'Lyon'])
         ->and($evaluations[0]->question)->toContain('Names the capital.')
-        ->and($evaluations[0]->labels())->each->toContain('nswer')
+        ->and($evaluations[0]->levels)->toBe([
+            'Answer B is clearly better' => 0.0,
+            'Answer B is slightly better' => 0.25,
+            'Both answers are equally good' => 0.5,
+            'Answer A is slightly better' => 0.75,
+            'Answer A is clearly better' => 1.0,
+        ])
         ->and($evaluations[1]->state)->toBe(['input' => 'capital of France?', 'answer A' => 'Lyon', 'answer B' => 'Paris'])
-        ->and($evaluations[1]->question)->toBe($evaluations[0]->question);
+        ->and($evaluations[1]->question)->toBe($evaluations[0]->question)
+        ->and($evaluations[1]->levels)->toBe($evaluations[0]->levels);
 });
 
 it('cancels out a judge that always prefers the first answer', function (): void {

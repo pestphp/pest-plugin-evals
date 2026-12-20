@@ -37,6 +37,11 @@ final class EvalExpectationException extends RuntimeException
         return new self('[toBeAsGoodAs()] requires [prompt()] to be called first.');
     }
 
+    public static function invalidBaseline(string $baseline): self
+    {
+        return new self("[toBeAsGoodAs()] requires an agent class, an agent instance or a closure as the baseline, but [{$baseline}] is not a class. To compare with a saved answer, return it from a closure.");
+    }
+
     public static function invalidRepeatCount(int $count): self
     {
         return new self("[repeat()] requires at least 1 sample, [{$count}] given.");

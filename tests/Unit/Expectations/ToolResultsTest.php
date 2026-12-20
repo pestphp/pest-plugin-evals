@@ -163,6 +163,31 @@ it('compares each answer with its own tool results, in both orders', function ()
     ]);
 });
 
+it('compares each sample with its own tool results and baseline tool results', function (): void {
+    $new = $old = 0;
+
+    expect(function (string $input) use (&$new): AgentResponse {
+        $new++;
+
+        return answerWithTools("new {$new}", new ToolResult('1', 'read', [], "new data {$new}"));
+    })
+        ->prompt('question')
+        ->repeat(2)
+        ->withToolResults()
+        ->toBeAsGoodAs(function (string $input) use (&$old): AgentResponse {
+            $old++;
+
+            return answerWithTools("old {$old}", new ToolResult('1', 'read', [], "old data {$old}", failed: true));
+        }, 'Is right.');
+
+    expect(array_column($this->seen, 'tool results for answer A', 'answer A'))->toBe([
+        'new 1' => "read({})\nnew data 1",
+        'old 1' => "read({}) [failed]\nold data 1",
+        'new 2' => "read({})\nnew data 2",
+        'old 2' => "read({}) [failed]\nold data 2",
+    ]);
+});
+
 it('refuses a baseline without tool results', function (): void {
     expect(fn (string $input): AgentResponse => answerWithTools('new'))
         ->prompt('question')

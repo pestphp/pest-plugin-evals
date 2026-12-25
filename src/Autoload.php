@@ -7,10 +7,12 @@ namespace Pest\Evals;
 use Closure;
 use Laravel\Ai\Contracts\Agent;
 use Pest\Evals\Expectations\EvalExpectations;
+use Pest\Evals\Scorers\Pairwise;
 use Pest\Evals\Scorers\Scorer;
 use Pest\Evals\Support\Samples;
 use Pest\Expectation;
 use Pest\Mixins\Expectation as MatcherExpectation;
+use Stringable;
 
 if (! function_exists('expect')) {
     return;
@@ -76,6 +78,12 @@ expect()->extend('toBeFactual', function (string $expected, float $threshold = S
 expect()->extend('toPassJudge', function (string $criteria, float $threshold = Scorer::DEFAULT_THRESHOLD) use ($evals): Expectation {
     /** @var Expectation<string> $this */
     return $evals->toPassJudge($this, $criteria, $threshold);
+});
+
+expect()->extend('toBeAsGoodAs', function (string|Closure|Agent $baseline, string $criteria, float $threshold = Pairwise::DEFAULT_THRESHOLD) use ($evals): Expectation {
+    /** @var Expectation<string> $this */
+    /** @var string|Closure(string): (string|Stringable)|Agent $baseline */
+    return $evals->toBeAsGoodAs($this, $baseline, $criteria, $threshold);
 });
 
 expect()->extend('toBeCorrect', function (string $expected, float $threshold = Scorer::DEFAULT_THRESHOLD) use ($evals): Expectation {

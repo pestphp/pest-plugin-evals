@@ -22,12 +22,14 @@ final class VerbosePanel
         float $score,
         int $sample = 1,
         int $samples = 1,
+        ?float $mean = null,
     ): void {
         /** @var OutputInterface $console */
         $console = Container::getInstance()->get(OutputInterface::class);
 
         $icon = $passed ? '<fg=green>✓ PASS</>' : '<fg=red>✗ FAIL</>';
         $percentage = number_format($score * 100);
+        $meanSuffix = $mean === null ? '' : ' (mean of all samples: '.number_format($mean * 100).' / 100)';
         $sampleSuffix = $samples > 1 ? " — sample {$sample}/{$samples}" : '';
 
         $lines = [
@@ -46,7 +48,7 @@ final class VerbosePanel
             '  <fg=gray>Reasoning:</>',
             '  <fg=white>"'.$reasoning.'"</>',
             '',
-            "  Score: <fg=white>{$percentage} / 100</>",
+            "  Score: <fg=white>{$percentage} / 100</>{$meanSuffix}",
             '  <fg=gray>'.str_repeat('─', 60).'</>',
         ];
 

@@ -42,12 +42,13 @@ Start deterministic, then use model-assisted scoring only for a property determi
 | Same meaning with variable wording | `toBeSimilar('reference')` | Embeddings |
 | Factual consistency with a reference | `toBeCorrect(expected: '...')` | Judge |
 | An observable quality described in prose | `toSatisfy('criteria...')` | Judge |
+| No worse than another agent | `toBeAsGoodAs(CurrentAgent::class, 'criteria...')` | Baseline agent, judge twice |
 | Topicality or safety | `toBeRelevant()`, `toBeSafe()` | Judge |
 | A domain-specific rule | `toPassScorer(new YourScorer)` | Scorer-defined |
 
 Scorers return `0.0`–`1.0`; their default threshold is `0.7`. Set a stricter threshold for safety-critical behaviour and a lower one for acceptable partial answers. `toBeCorrect()` maps classifications to fixed scores (a superset is `0.8`; a subset is `0.6`), so tune its threshold when that boundary is the requirement.
 
-Give `toSatisfy()` a reviewer-ready criterion: name the observable property and its failure boundary. For example: “Answers in two sentences, cites the supplied policy, and contains no joke.”
+Give `toSatisfy()` a reviewer-ready criterion: name the observable property and its failure boundary. For example: “Answers in two sentences, cites the supplied policy, and contains no joke.” If the answer relies on tool data, call `withToolResults()` first so the judge can check it.
 
 ## Run and configure evals
 

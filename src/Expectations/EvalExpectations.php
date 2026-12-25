@@ -12,6 +12,7 @@ use Pest\Evals\Plugin;
 use Pest\Evals\Scorers\AgentTrajectory;
 use Pest\Evals\Scorers\Factuality;
 use Pest\Evals\Scorers\LlmJudge;
+use Pest\Evals\Scorers\Pairwise;
 use Pest\Evals\Scorers\Relevance;
 use Pest\Evals\Scorers\Safety;
 use Pest\Evals\Scorers\Scorer;
@@ -23,6 +24,7 @@ use Pest\Expectation;
 use Pest\Expectations\OppositeExpectation;
 use Pest\Mixins\Expectation as MatcherExpectation;
 use PHPUnit\Framework\Assert;
+use Stringable;
 
 /**
  * @internal
@@ -247,6 +249,54 @@ final class EvalExpectations
         );
 
         $this->scorerAssertion->assert($scorers === [] ? new LlmJudge($criteria) : $scorers, $this->outputs($expectation), $threshold, $context);
+
+        return $expectation;
+    }
+
+    /**
+     * @param  Expectation<string>  $expectation
+     * @param  string|Closure(string): (string|Stringable)|Agent  $baseline
+     * @return Expectation<string>
+     */
+    public function toBeAsGoodAs(Expectation $expectation, string|Closure|Agent $baseline, string $criteria, float $threshold = Pairwise::DEFAULT_THRESHOLD): Expectation
+    {
+        $context = Context::for($expectation);
+
+        if (! $context instanceof Context) {
+            throw EvalExpectationException::missingPromptToCompare();
+        }
+
+        if (is_string($baseline) && ! class_exists($baseline) && ! interface_exists($baseline)) {
+            throw EvalExpectationException::invalidBaseline($baseline);
+        }
+
+        $this->scorerAssertion->ensureValidThreshold($threshold);
+        $outputs = $this->outputs($expectation);
+        $toolResults = $context->shownToolResults();
+
+        $baselineContext = new Context(
+            agent: $baseline,
+            prompt: $context->prompt,
+            agentName: $baseline instanceof Closure ? 'Baseline' : class_basename($baseline),
+            attachments: $context->attachments,
+        );
+
+        $baselines = [
+            ...$baselineContext->resolveOutputs(),
+            ...$baselineContext->resolveAdditionalOutputs(count($outputs) - 1),
+        ];
+
+        if ($context->showsToolResults) {
+            $baselineContext->showToolResults();
+        }
+
+        $scorers = array_map(
+            fn (string $toolResults, string $baselineToolResults): Pairwise => new Pairwise($criteria, $toolResults, $baselineToolResults),
+            $toolResults,
+            $baselineContext->shownToolResults(),
+        );
+
+        $this->scorerAssertion->assert($scorers === [] ? new Pairwise($criteria) : $scorers, $outputs, $threshold, $context, $baselines, average: true);
 
         return $expectation;
     }
